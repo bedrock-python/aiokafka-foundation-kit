@@ -28,6 +28,10 @@ Auto-generated from source using [mkdocstrings](https://mkdocstrings.github.io/)
     options:
       heading_level: 4
 
+::: aiokafka_foundation_kit.TOMBSTONE
+    options:
+      heading_level: 4
+
 ### Topics
 
 ::: aiokafka_foundation_kit.TopicConfig

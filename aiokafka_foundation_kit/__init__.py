@@ -9,11 +9,12 @@ from aiokafka_foundation_kit.config import (
 )
 from aiokafka_foundation_kit.consumer import consumer_lifecycle, create_async_kafka_consumer
 from aiokafka_foundation_kit.health import check_kafka_health_async
-from aiokafka_foundation_kit.producer import create_async_kafka_producer, producer_lifecycle
+from aiokafka_foundation_kit.producer import TOMBSTONE, create_async_kafka_producer, producer_lifecycle
 from aiokafka_foundation_kit.topics import TopicConfig, ensure_topics_async
 from aiokafka_foundation_kit.utils import build_kafka_common_config
 
 __all__ = [
+    "TOMBSTONE",
     "ConsumerSettingsProtocol",
     "KafkaSettingsProtocol",
     "ProducerSettingsProtocol",
