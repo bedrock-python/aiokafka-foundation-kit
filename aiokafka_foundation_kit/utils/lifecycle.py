@@ -42,7 +42,8 @@ async def close_despite_cancellation(close: Coroutine[Any, Any, None], *, name: 
     """
     closing = asyncio.create_task(close)
     try:
-        await asyncio.shield(closing)
+        # Not shield(): since Python 3.14 it reports an error of ``close`` to the event loop as well.
+        await asyncio.wait({closing})
     except asyncio.CancelledError:
         deadline = time.monotonic() + CANCELLED_CLOSE_GRACE_SECONDS
         while not closing.done() and (remaining := deadline - time.monotonic()) > 0:
@@ -61,6 +62,7 @@ async def close_despite_cancellation(close: Coroutine[Any, Any, None], *, name: 
         elif not closing.cancelled() and (error := closing.exception()) is not None:
             logger.error("Error stopping Kafka %s", name, exc_info=error)  # noqa: TRY400
         raise
+    closing.result()
 
 
 @asynccontextmanager
