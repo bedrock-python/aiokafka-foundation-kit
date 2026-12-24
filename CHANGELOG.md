@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/bedrock-python/aiokafka-foundation-kit/compare/aiokafka-foundation-kit-v0.3.0...aiokafka-foundation-kit-v0.3.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** replace orjson with the patched fork meteorjson ([#91](https://github.com/bedrock-python/aiokafka-foundation-kit/issues/91)) ([0b1feef](https://github.com/bedrock-python/aiokafka-foundation-kit/commit/0b1feefad6e37a67df505928604ce176ec621f65))
+
 ## [0.3.0](https://github.com/bedrock-python/aiokafka-foundation-kit/compare/aiokafka-foundation-kit-v0.2.0...aiokafka-foundation-kit-v0.3.0) (2026-12-24)
 
 
