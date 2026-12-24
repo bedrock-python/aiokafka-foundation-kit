@@ -59,8 +59,9 @@ def instrument_aiokafka(
                     span.set_attribute("app.user_id", "42")
 
             async def consume_hook(span, record, args, kwargs):
-                if span and span.is_recording():
-                    span.set_attribute("app.message_id", record.headers.get("id"))
+                headers = dict(record.headers)  # a sequence of (name, bytes) pairs
+                if span and span.is_recording() and "id" in headers:
+                    span.set_attribute("app.message_id", headers["id"].decode())
 
             instrument_aiokafka(
                 async_produce_hook=produce_hook,
