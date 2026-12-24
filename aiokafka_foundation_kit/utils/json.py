@@ -1,8 +1,10 @@
 """JSON (de)serialization helpers with optional orjson acceleration.
 
-Falls back to the standard library ``json`` module when ``orjson`` is not
-installed. ``dumps_bytes`` passes ``bytes`` values through unchanged so callers
-can pre-serialize (protobuf, avro, etc.) and still rely on the default factory.
+The ``orjson`` extra installs ``meteorjson``, a patched drop-in fork of orjson. An
+``orjson`` installed without the extra is used too, and without either the standard
+library ``json`` module takes over. ``dumps_bytes`` passes ``bytes`` values through
+unchanged so callers can pre-serialize (protobuf, avro, etc.) and still rely on the
+default factory.
 """
 
 from __future__ import annotations
@@ -10,13 +12,18 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    import orjson
+    import meteorjson as orjson
 
     HAS_ORJSON = True
-except ImportError:  # pragma: no cover
-    import json  # pragma: no cover
+except ImportError:
+    try:
+        import orjson  # type: ignore[no-redef]
 
-    HAS_ORJSON = False  # pragma: no cover
+        HAS_ORJSON = True
+    except ImportError:
+        import json
+
+        HAS_ORJSON = False
 
 
 def dumps_bytes(value: Any) -> bytes:

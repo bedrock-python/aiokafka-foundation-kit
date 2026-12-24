@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
+from types import ModuleType
 from unittest.mock import MagicMock
 
 import pytest
@@ -56,7 +59,7 @@ def test__dumps_bytes__given_empty_bytes__returns_empty_bytes():
 
 def test__dumps_bytes__given_dict_with_orjson__returns_json_bytes(monkeypatch):
     # Arrange
-    import orjson  # noqa: PLC0415
+    import meteorjson as orjson  # noqa: PLC0415
 
     monkeypatch.setattr(json_mod, "HAS_ORJSON", True)
     monkeypatch.setattr(json_mod, "orjson", orjson)
@@ -72,7 +75,7 @@ def test__dumps_bytes__given_dict_with_orjson__returns_json_bytes(monkeypatch):
 
 def test__dumps_bytes__given_list_with_orjson__returns_json_bytes(monkeypatch):
     # Arrange
-    import orjson  # noqa: PLC0415
+    import meteorjson as orjson  # noqa: PLC0415
 
     monkeypatch.setattr(json_mod, "HAS_ORJSON", True)
     monkeypatch.setattr(json_mod, "orjson", orjson)
@@ -150,7 +153,7 @@ def test__loads_bytes__given_none__returns_none():
 
 def test__loads_bytes__given_json_bytes_with_orjson__returns_dict(monkeypatch):
     # Arrange
-    import orjson  # noqa: PLC0415
+    import meteorjson as orjson  # noqa: PLC0415
 
     monkeypatch.setattr(json_mod, "HAS_ORJSON", True)
     monkeypatch.setattr(json_mod, "orjson", orjson)
@@ -164,7 +167,7 @@ def test__loads_bytes__given_json_bytes_with_orjson__returns_dict(monkeypatch):
 
 def test__loads_bytes__given_json_list_bytes_with_orjson__returns_list(monkeypatch):
     # Arrange
-    import orjson  # noqa: PLC0415
+    import meteorjson as orjson  # noqa: PLC0415
 
     monkeypatch.setattr(json_mod, "HAS_ORJSON", True)
     monkeypatch.setattr(json_mod, "orjson", orjson)
@@ -225,7 +228,7 @@ def test__loads_bytes__given_string_json_bytes_without_orjson__returns_string(mo
 )
 def test__dumps_bytes_loads_bytes__round_trip_with_orjson(monkeypatch, value):
     # Arrange
-    import orjson  # noqa: PLC0415
+    import meteorjson as orjson  # noqa: PLC0415
 
     monkeypatch.setattr(json_mod, "HAS_ORJSON", True)
     monkeypatch.setattr(json_mod, "orjson", orjson)
@@ -265,3 +268,53 @@ def test__dumps_bytes_loads_bytes__round_trip_without_orjson(monkeypatch, value,
 
     # Assert
     assert deserialized == value
+
+
+# ---------------------------------------------------------------------------
+# Which JSON module is picked
+# ---------------------------------------------------------------------------
+
+
+def _fresh_module(monkeypatch: pytest.MonkeyPatch, **modules: ModuleType | None) -> ModuleType:
+    """Run the module's imports again with ``modules`` in place; ``None`` makes an import fail."""
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    spec = importlib.util.find_spec("aiokafka_foundation_kit.utils.json")
+    assert spec is not None and spec.loader is not None
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+    return fresh
+
+
+def test__import__meteorjson_and_orjson_installed__uses_meteorjson(monkeypatch):
+    # Arrange
+    meteorjson = ModuleType("meteorjson")
+
+    # Act
+    module = _fresh_module(monkeypatch, meteorjson=meteorjson, orjson=ModuleType("orjson"))
+
+    # Assert
+    assert module.HAS_ORJSON is True
+    assert module.orjson is meteorjson
+
+
+def test__import__only_orjson_installed__uses_orjson(monkeypatch):
+    # Arrange: orjson installed by hand, without the extra
+    orjson = ModuleType("orjson")
+
+    # Act
+    module = _fresh_module(monkeypatch, meteorjson=None, orjson=orjson)
+
+    # Assert
+    assert module.HAS_ORJSON is True
+    assert module.orjson is orjson
+
+
+def test__import__neither_installed__uses_stdlib_json(monkeypatch):
+    # Act
+    module = _fresh_module(monkeypatch, meteorjson=None, orjson=None)
+
+    # Assert
+    assert module.HAS_ORJSON is False
+    assert module.dumps_bytes({"a": 1}) == b'{"a": 1}'
+    assert module.loads_bytes(b'{"a": 1}') == {"a": 1}

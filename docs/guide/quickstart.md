@@ -255,9 +255,12 @@ create a topic of a different shape.
 
 `dumps_bytes` / `loads_bytes` are the default serialisers used internally and can be used
 standalone. To replace them, pass `value_serializer` / `value_deserializer` to the lifecycle,
-the factory or the DI provider or container. When [orjson](https://github.com/ijl/orjson) is installed (`pip install
-aiokafka-foundation-kit[orjson]`) it is used automatically; otherwise the standard `json`
-module is used as a fallback.
+the factory or the DI provider or container. The `orjson` extra (`pip install
+aiokafka-foundation-kit[orjson]`) installs [meteorjson](https://pypi.org/project/meteorjson/),
+a drop-in fork of orjson with fixes for advisories that orjson has not patched, and it is used
+automatically. Without it an installed `orjson` is used, and without either the standard `json`
+module. `meteorjson` and `orjson` do not share classes: with the extra, use `meteorjson.Fragment` and catch
+`meteorjson.JSONDecodeError` (or `ValueError`), not the `orjson` ones.
 
 ```python
 from aiokafka_foundation_kit.utils.json import dumps_bytes, loads_bytes
