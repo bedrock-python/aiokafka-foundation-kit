@@ -270,6 +270,29 @@ data = loads_bytes(raw)      # dict
 # Raw bytes pass through unchanged (e.g. already-serialised Avro / Protobuf)
 assert dumps_bytes(b"binary") == b"binary"
 
-# None (tombstone) is preserved
+# None is a JSON value like any other, not a tombstone
+assert dumps_bytes(None) == b"null"
+
+# On the way back a tombstone reads as None too
 assert loads_bytes(None) is None
 ```
+
+### Tombstones
+
+To delete a key from a compacted topic, send `TOMBSTONE`. The record gets a real null value:
+
+```python
+from aiokafka_foundation_kit import TOMBSTONE
+
+await producer.send_and_wait("users", TOMBSTONE, key=b"user-1")
+```
+
+`None` does not do that. It is written as the four bytes `null`, a value like any other, and
+the key stays in the topic. A consumer with the default `loads_bytes` reads both as `None`;
+one that has to tell them apart passes its own `value_deserializer`, which gets `None` for a
+tombstone and `b"null"` for the other.
+
+`TOMBSTONE` works on every producer the kit creates, with a custom `value_serializer` as
+well: the serializer is not called for it. A producer you build from `AIOKafkaProducer`
+yourself does not know the marker, `dumps_bytes` raises `TypeError` for it; send `None`
+there and leave out the `value_serializer`.

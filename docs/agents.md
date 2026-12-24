@@ -133,6 +133,7 @@ running loop, so building a client at import time raises `RuntimeError`.
 | `producer_lifecycle` | `(settings, *, topics=None, auto_create_topics=False, name="producer", on_started=None, on_stopped=None, value_serializer=None)` | async context manager yielding a started `AIOKafkaProducer` |
 | `create_async_kafka_consumer` | `(settings, topics=None, *, value_deserializer=None)` | `AIOKafkaConsumer`, **not started** |
 | `consumer_lifecycle` | `(settings, *, topics=None, name="consumer", on_started=None, on_stopped=None, value_deserializer=None)` | async context manager yielding a started `AIOKafkaConsumer` |
+| `TOMBSTONE` | marker: `producer.send(topic, TOMBSTONE, key=k)` | a record with a null value |
 | `ensure_topics_async` | `(topics, settings)` | `None` |
 | `TopicConfig` | frozen dataclass `(name, num_partitions, replication_factor, replica_assignment=None, topic_configs=None)` | — |
 | `check_kafka_health_async` | `(settings, timeout_seconds=5.0)` | `bool` |
@@ -160,7 +161,8 @@ factory unchanged; `None` keeps `dumps_bytes` / `loads_bytes`.
 
 `managed_kafka_client(client, *, name, on_started=None, on_stopped=None)` wraps anything
 with async `start()` / `stop()`; both lifecycles are built on it.
-`dumps_bytes(value)` returns `bytes` unchanged and JSON-encodes everything else;
+`dumps_bytes(value)` returns `bytes` unchanged and JSON-encodes everything else, `None`
+included (`b"null"`); it raises `TypeError` for `TOMBSTONE`, which the producer handles;
 `loads_bytes(value)` returns `None` for `value is None` (a tombstone) and JSON-decodes
 otherwise. Both use `orjson` when the `orjson` extra is installed and the standard
 library `json` when it is not.
@@ -366,6 +368,9 @@ Extra `**kwargs` go straight to the instrumentor.
    `consumer_lifecycle`, the factory, `AsyncKafkaConsumerProvider(...)` or the container's
    `value_deserializer`, and decode in the handler, where a bad record can be logged and
    skipped. `value_serializer` replaces `dumps_bytes` the same way on the producer side.
+   **`None` is not a tombstone:** `send(topic, None, key=k)` writes JSON `null`, and a
+   compacted topic keeps the key. Send `TOMBSTONE` to delete it; a custom
+   `value_serializer` is not called for it.
 8. **An `on_started` hook that raises aborts the context.** The hook runs inside the
    `try`/`finally`, so the client is stopped and the hook's exception comes out of the
    `async with` statement itself — the body never runs, and nothing is left connected.
