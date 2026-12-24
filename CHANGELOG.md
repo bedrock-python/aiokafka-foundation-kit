@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/bedrock-python/aiokafka-foundation-kit/compare/aiokafka-foundation-kit-v0.2.0...aiokafka-foundation-kit-v0.3.0) (2026-12-24)
+
+
+### Features
+
+* stop_timeout limits how long a client may take to stop ([#89](https://github.com/bedrock-python/aiokafka-foundation-kit/issues/89)) ([0a33a3b](https://github.com/bedrock-python/aiokafka-foundation-kit/commit/0a33a3bd52c7c2a87e8416f18b1d8bc88b4d889e))
+* TOMBSTONE sends a record with a null value ([#88](https://github.com/bedrock-python/aiokafka-foundation-kit/issues/88)) ([fc990ff](https://github.com/bedrock-python/aiokafka-foundation-kit/commit/fc990ffe11882f0c0a3c321bd624df0970f9ce90))
+
+
+### Bug Fixes
+
+* a repeated cancellation no longer interrupts stop() ([#86](https://github.com/bedrock-python/aiokafka-foundation-kit/issues/86)) ([914c995](https://github.com/bedrock-python/aiokafka-foundation-kit/commit/914c9954240aced2387b83f5bbc999b6af93df46))
+
 ## [0.2.0](https://github.com/bedrock-python/aiokafka-foundation-kit/compare/aiokafka-foundation-kit-v0.1.3...aiokafka-foundation-kit-v0.2.0) (2026-10-16)
 
 
