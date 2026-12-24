@@ -17,7 +17,7 @@ async def test__consumer_lifecycle__basic__yields_consumer(consumer_settings):
     mock_consumer = MagicMock()
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         yield client
 
     with (
@@ -53,7 +53,7 @@ async def test__consumer_lifecycle__no_topics__passes_none_to_factory(consumer_s
         return mock_consumer
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         yield client
 
     with (
@@ -89,7 +89,7 @@ async def test__consumer_lifecycle__with_topics_tuple__passes_list_to_factory(co
         return mock_consumer
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         yield client
 
     with (
@@ -122,7 +122,7 @@ async def test__consumer_lifecycle__with_on_started__propagates_to_managed_clien
     on_started = AsyncMock()
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         captured["on_started"] = on_started
         yield client
 
@@ -151,7 +151,7 @@ async def test__consumer_lifecycle__with_on_stopped__propagates_to_managed_clien
     on_stopped = AsyncMock()
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         captured["on_stopped"] = on_stopped
         yield client
 
@@ -184,7 +184,7 @@ async def test__consumer_lifecycle__managed_client__uses_name_consumer(consumer_
     captured: dict = {}
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         captured["name"] = name
         yield client
 
@@ -217,7 +217,7 @@ async def test__consumer_lifecycle__custom_name__propagates_to_managed_client(co
     captured: dict = {}
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         captured["name"] = name
         yield client
 
@@ -256,7 +256,7 @@ async def test__consumer_lifecycle__value_deserializer__forwarded_to_factory(con
         return MagicMock()
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         yield client
 
     with (
@@ -286,7 +286,7 @@ async def test__consumer_lifecycle__no_value_deserializer__factory_keeps_its_def
         return MagicMock()
 
     @asynccontextmanager
-    async def mock_managed(client, *, name, on_started=None, on_stopped=None):
+    async def mock_managed(client, *, name, on_started=None, on_stopped=None, stop_timeout=None):
         yield client
 
     with (

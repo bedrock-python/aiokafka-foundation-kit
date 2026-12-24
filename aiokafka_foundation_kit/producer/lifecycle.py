@@ -28,6 +28,7 @@ async def producer_lifecycle(
     on_started: Callable[[AIOKafkaProducer], Awaitable[None]] | None = None,
     on_stopped: Callable[[AIOKafkaProducer], Awaitable[None]] | None = None,
     value_serializer: Callable[[Any], bytes] | None = None,
+    stop_timeout: float | None = None,
 ) -> AsyncIterator[AIOKafkaProducer]:
     """Manage a Kafka producer's lifecycle as an async context.
 
@@ -45,6 +46,8 @@ async def producer_lifecycle(
         on_stopped: Optional async hook invoked after a successful stop.
         value_serializer: Optional custom value serializer, forwarded to
             :func:`create_async_kafka_producer`. Defaults to ``dumps_bytes``.
+        stop_timeout: Longest the stop may take, in seconds. ``None`` (default)
+            waits without a limit. See :func:`managed_kafka_client`.
     """
     if auto_create_topics and topics:
         await ensure_topics_async(topics, settings)
@@ -55,5 +58,6 @@ async def producer_lifecycle(
         name=name,
         on_started=on_started,
         on_stopped=on_stopped,
+        stop_timeout=stop_timeout,
     ) as started:
         yield started

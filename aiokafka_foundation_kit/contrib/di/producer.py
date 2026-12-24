@@ -25,6 +25,8 @@ class AsyncKafkaProducerProvider(Provider):
             forwarded to :func:`producer_lifecycle`. Defaults to ``dumps_bytes``.
             It is a constructor argument because dishka resolves by type, and a
             bare callable has none to resolve by.
+        stop_timeout: Longest the shutdown of the producer may take, in seconds,
+            forwarded to :func:`producer_lifecycle`. ``None`` waits without a limit.
     """
 
     scope = Scope.APP
@@ -33,11 +35,13 @@ class AsyncKafkaProducerProvider(Provider):
         self,
         *args: Any,
         value_serializer: Callable[[Any], bytes] | None = None,
+        stop_timeout: float | None = None,
         **kwargs: Any,
     ) -> None:
         check_dishka()
         super().__init__(*args, **kwargs)
         self._value_serializer = value_serializer
+        self._stop_timeout = stop_timeout
 
     @provide
     async def get_kafka_producer(
@@ -51,5 +55,6 @@ class AsyncKafkaProducerProvider(Provider):
             topics=topics,
             auto_create_topics=kafka_settings.auto_create_topics,
             value_serializer=self._value_serializer,
+            stop_timeout=self._stop_timeout,
         ) as producer:
             yield producer

@@ -58,6 +58,9 @@ A custom value serializer is a constructor argument, since a bare callable has n
 dishka to resolve: `AsyncKafkaProducerProvider(value_serializer=...)`. Left out, it is
 `dumps_bytes`.
 
+`stop_timeout`, in seconds, is a constructor argument too, here and on
+`AsyncKafkaConsumerProvider`. See [limiting the shutdown](#limiting-the-shutdown).
+
 Inject `AIOKafkaProducer` wherever you need to send messages:
 
 ```python
@@ -178,6 +181,7 @@ The container exposes:
 | `topics` | `Object` | `Sequence[TopicConfigProtocol]`, defaults to `None` |
 | `auto_create_topics` | `Object` | `bool`, defaults to `False` |
 | `value_serializer` | `Object` | `Callable[[Any], bytes]`, defaults to `None` (`dumps_bytes`) |
+| `stop_timeout` | `Object` | `float` seconds, defaults to `None` ([no limit](#limiting-the-shutdown)) |
 | `producer` | `Resource` | `AIOKafkaProducer` with full lifecycle |
 
 ### KafkaConsumerContainer
@@ -201,6 +205,7 @@ container.topics.override(["orders", "payments"])
 | `kafka_settings` | `Dependency` | Inject a `ConsumerSettingsProtocol` — no default, override it |
 | `topics` | `Object` | `Sequence[str]` of topic names, defaults to `None` |
 | `value_deserializer` | `Object` | `Callable[[bytes \| None], Any]`, defaults to `None` (`loads_bytes`) |
+| `stop_timeout` | `Object` | `float` seconds, defaults to `None` ([no limit](#limiting-the-shutdown)) |
 | `consumer` | `Resource` | `AIOKafkaConsumer` with full lifecycle |
 
 In both containers `kafka_settings` is the only override that is required — `topics`, the
@@ -309,6 +314,31 @@ the cluster before it can fail — a consumer bootstraps, then waits for its top
 group — so a half-started client holds open connections and a metadata task. The start
 error is what comes out of the `async with`; neither `on_started` nor `on_stopped` runs,
 and an error from that `stop()` is logged rather than raised over it.
+
+### Limiting the shutdown
+
+`stop()` has no limit by default. An idempotent producer, which is the default, with unsent
+messages waits for an unreachable broker until it is back, and a consumer with auto-commit
+waits for its last commit. A deploy during a Kafka outage then hangs until the process is
+killed. `stop_timeout` puts a limit on it, in seconds:
+
+```python
+async with producer_lifecycle(settings, stop_timeout=20) as producer:
+    ...
+```
+
+When the limit passes, a `WARNING` is logged, `on_stopped` is skipped and the block exits
+without an error. Messages that were not sent by then may be lost, so choose the longest
+time the process can afford, below the grace period of your orchestrator (30 seconds on
+Kubernetes by default).
+
+Use it where the process is about to exit. aiokafka cannot repeat an interrupted stop, so
+the client's tasks and connections may stay until the event loop closes, and a consumer may
+stay in its group until then.
+
+`producer_lifecycle`, `consumer_lifecycle` and `managed_kafka_client` take it as an argument,
+the dishka providers in the constructor, and the dependency-injector containers as an
+override. It is not read from the settings object.
 
 ---
 
