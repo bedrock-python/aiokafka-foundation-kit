@@ -165,8 +165,8 @@ wraps anything with async `start()` / `stop()`; both lifecycles are built on it.
 `dumps_bytes(value)` returns `bytes` unchanged and JSON-encodes everything else, `None`
 included (`b"null"`); it raises `TypeError` for `TOMBSTONE`, which the producer handles;
 `loads_bytes(value)` returns `None` for `value is None` (a tombstone) and JSON-decodes
-otherwise. Both use `orjson` when the `orjson` extra is installed and the standard
-library `json` when it is not.
+otherwise. Both use `meteorjson`, a patched drop-in fork of `orjson`, when the `orjson`
+extra is installed, else an installed `orjson`, else the standard library `json`.
 
 ### Settings protocols
 

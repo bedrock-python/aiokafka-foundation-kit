@@ -49,7 +49,9 @@ models = [
     "pydantic>=2.10.0,<3.0.0",
 ]
 orjson = [
-    "orjson>=3.10.0,<4.0.0",
+    # Drop-in fork of orjson by Trail of Bits. orjson has no fix for GHSA-x24x-6cph-g679
+    # and three more advisories. The fork is supported until 2027-05-31.
+    "meteorjson>=3.13.0,<4.0.0",
 ]
 dishka = [
     "dishka>=1.5.0,<2.0.0",
