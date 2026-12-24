@@ -376,7 +376,10 @@ Extra `**kwargs` go straight to the instrumentor.
 9. **Only `KafkaError` is swallowed on stop.** `managed_kafka_client` catches
    `KafkaError` from `stop()`, logs it, and skips `on_stopped`; anything else — `OSError`,
    `asyncio.CancelledError`, a `TimeoutError` — propagates out of the context manager and
-   can mask the body's own exception.
+   can mask the body's own exception. A
+   cancellation that arrives during `stop()` is raised after `stop()` has finished, or
+   after 10 seconds with a `WARNING` if it has not, as when the broker is unreachable and
+   an idempotent producer still holds unsent messages.
 10. **dishka resolves by exact type, and the kit's providers ask for optionals.**
     `AsyncKafkaProducerProvider` wants `Sequence[TopicConfigProtocol] | None` and
     `AsyncKafkaConsumerProvider` wants `tuple[str, ...] | None`. Python's `= None` default
