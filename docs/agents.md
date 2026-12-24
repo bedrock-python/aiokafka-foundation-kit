@@ -130,9 +130,9 @@ running loop, so building a client at import time raises `RuntimeError`.
 | Name | Signature | Returns |
 |---|---|---|
 | `create_async_kafka_producer` | `(settings, *, value_serializer=None)` | `AIOKafkaProducer`, **not started** |
-| `producer_lifecycle` | `(settings, *, topics=None, auto_create_topics=False, name="producer", on_started=None, on_stopped=None, value_serializer=None)` | async context manager yielding a started `AIOKafkaProducer` |
+| `producer_lifecycle` | `(settings, *, topics=None, auto_create_topics=False, name="producer", on_started=None, on_stopped=None, value_serializer=None, stop_timeout=None)` | async context manager yielding a started `AIOKafkaProducer` |
 | `create_async_kafka_consumer` | `(settings, topics=None, *, value_deserializer=None)` | `AIOKafkaConsumer`, **not started** |
-| `consumer_lifecycle` | `(settings, *, topics=None, name="consumer", on_started=None, on_stopped=None, value_deserializer=None)` | async context manager yielding a started `AIOKafkaConsumer` |
+| `consumer_lifecycle` | `(settings, *, topics=None, name="consumer", on_started=None, on_stopped=None, value_deserializer=None, stop_timeout=None)` | async context manager yielding a started `AIOKafkaConsumer` |
 | `TOMBSTONE` | marker: `producer.send(topic, TOMBSTONE, key=k)` | a record with a null value |
 | `ensure_topics_async` | `(topics, settings)` | `None` |
 | `TopicConfig` | frozen dataclass `(name, num_partitions, replication_factor, replica_assignment=None, topic_configs=None)` | — |
@@ -147,7 +147,8 @@ Also at the root, for annotations only: `KafkaSettingsProtocol`, `ProducerSettin
 `consumer_lifecycle` is a `tuple[str, ...]` of names. `on_started` and `on_stopped` are
 async callables taking the client. `name` appears only in log messages and matters when
 one process runs several clients. `value_serializer` and `value_deserializer` go to the
-factory unchanged; `None` keeps `dumps_bytes` / `loads_bytes`.
+factory unchanged; `None` keeps `dumps_bytes` / `loads_bytes`. `stop_timeout` is the longest
+the stop may take, in seconds; `None` waits without a limit (rule 9).
 
 ### Public, but not at the root
 
@@ -159,8 +160,8 @@ factory unchanged; `None` keeps `dumps_bytes` / `loads_bytes`.
 | `KafkaSecurityProtocol`, `KafkaSaslMechanism`, `KafkaAcks`, `KafkaCompressionType`, `KafkaOffsetReset` | `aiokafka_foundation_kit.config.kafka`, or `aiokafka_foundation_kit.contrib.models` |
 | every contrib name | its own submodule — `contrib/__init__.py` exports nothing |
 
-`managed_kafka_client(client, *, name, on_started=None, on_stopped=None)` wraps anything
-with async `start()` / `stop()`; both lifecycles are built on it.
+`managed_kafka_client(client, *, name, on_started=None, on_stopped=None, stop_timeout=None)`
+wraps anything with async `start()` / `stop()`; both lifecycles are built on it.
 `dumps_bytes(value)` returns `bytes` unchanged and JSON-encodes everything else, `None`
 included (`b"null"`); it raises `TypeError` for `TOMBSTONE`, which the producer handles;
 `loads_bytes(value)` returns `None` for `value is None` (a tombstone) and JSON-decodes
@@ -284,7 +285,7 @@ be a `ValidationError` rather than silently dropped.
 `AsyncKafkaProducerProvider(value_serializer=None)` and
 `AsyncKafkaConsumerProvider(value_deserializer=None)` take the codec as a constructor
 argument — a bare callable has no type for dishka to resolve — and forward it to the
-lifecycle.
+lifecycle. Both take `stop_timeout=None` the same way; it is never read from the settings.
 
 `AsyncKafkaProducerProvider` is the only place `settings.auto_create_topics` is read.
 `KafkaInfraProvider` turns `topic_catalog` into `TopicConfig` objects and
@@ -302,8 +303,8 @@ argument of both client providers; see rule 10 for a container without it.
 
 | Container | Providers |
 |---|---|
-| `KafkaProducerContainer` | `kafka_settings` (`Dependency`), `topics` (`Object(None)`), `auto_create_topics` (`Object(False)`), `value_serializer` (`Object(None)`), `producer` (`Resource`) |
-| `KafkaConsumerContainer` | `kafka_settings` (`Dependency`), `topics` (`Object(None)`), `value_deserializer` (`Object(None)`), `consumer` (`Resource`) |
+| `KafkaProducerContainer` | `kafka_settings` (`Dependency`), `topics` (`Object(None)`), `auto_create_topics` (`Object(False)`), `value_serializer` (`Object(None)`), `stop_timeout` (`Object(None)`), `producer` (`Resource`) |
+| `KafkaConsumerContainer` | `kafka_settings` (`Dependency`), `topics` (`Object(None)`), `value_deserializer` (`Object(None)`), `stop_timeout` (`Object(None)`), `consumer` (`Resource`) |
 
 Override the dependencies, `await container.init_resources()`, then
 `producer = await container.producer()`; `await container.shutdown_resources()` stops the
@@ -385,6 +386,10 @@ Extra `**kwargs` go straight to the instrumentor.
    cancellation that arrives during `stop()` is raised after `stop()` has finished, or
    after 10 seconds with a `WARNING` if it has not, as when the broker is unreachable and
    an idempotent producer still holds unsent messages.
+   `stop()` has no limit by default, and an idempotent producer with unsent messages waits
+   for an unreachable broker until it is back. Set `stop_timeout` in a service that must
+   exit in time: when it passes, a `WARNING` is logged, `on_stopped` is skipped and nothing
+   is raised.
 10. **dishka resolves by exact type, and the kit's providers ask for optionals.**
     `AsyncKafkaProducerProvider` wants `Sequence[TopicConfigProtocol] | None` and
     `AsyncKafkaConsumerProvider` wants `tuple[str, ...] | None`. Python's `= None` default

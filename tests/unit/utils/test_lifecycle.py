@@ -218,6 +218,96 @@ async def test__managed_kafka_client__cancelled_during_stop_that_fails__logs_the
 
 
 # ---------------------------------------------------------------------------
+# stop_timeout — a stop() that hangs is given up
+# ---------------------------------------------------------------------------
+
+
+def _client_that_hangs_on_stop() -> MagicMock:
+    client = MagicMock()
+    client.start = AsyncMock()
+    client.stop = AsyncMock(side_effect=asyncio.Event().wait)
+    return client
+
+
+async def test__managed_kafka_client__stop_outlasts_its_timeout__exits_with_a_warning(caplog):
+    # Arrange
+    on_stopped = AsyncMock()
+
+    # Act
+    with caplog.at_level(logging.INFO, logger="aiokafka_foundation_kit.utils.lifecycle"):
+        async with (
+            asyncio.timeout(5),
+            managed_kafka_client(_client_that_hangs_on_stop(), name="x", on_stopped=on_stopped, stop_timeout=0.01),
+        ):
+            pass
+
+    # Assert — the client did not stop, so nothing says that it did
+    on_stopped.assert_not_awaited()
+    assert [(record.levelname, record.getMessage()) for record in caplog.records] == [
+        ("INFO", "Kafka x started"),
+        ("WARNING", "Kafka x did not stop within 0.01 seconds; unsent messages may be lost"),
+    ]
+
+
+async def test__managed_kafka_client__body_raises_and_stop_times_out__body_error_propagates():
+    # Act / Assert
+    with pytest.raises(ValueError, match="boom"):
+        async with asyncio.timeout(5), managed_kafka_client(_client_that_hangs_on_stop(), name="x", stop_timeout=0.01):
+            raise ValueError("boom")
+
+
+async def test__managed_kafka_client__start_raises_and_stop_times_out__start_error_propagates():
+    # Arrange
+    client = _client_that_hangs_on_stop()
+    client.start = AsyncMock(side_effect=KafkaError("start failed"))
+
+    # Act / Assert
+    with pytest.raises(KafkaError, match="start failed"):
+        async with asyncio.timeout(5), managed_kafka_client(client, name="x", stop_timeout=0.01):
+            pass
+
+
+async def test__managed_kafka_client__cancelled_during_stop__does_not_wait_longer_than_the_timeout():
+    # Arrange — the grace period for a cancelled stop is 10 seconds
+    async def use() -> None:
+        async with managed_kafka_client(_client_that_hangs_on_stop(), name="x", stop_timeout=0.05):
+            pass
+
+    task = asyncio.create_task(use())
+    await asyncio.sleep(0.01)
+
+    # Act
+    await asyncio.wait_for(_cancel_until_done(task), timeout=5)
+
+    # Assert
+    assert task.cancelled()
+
+
+async def test__managed_kafka_client__stop_raises_timeout_error_itself__propagates():
+    # Arrange
+    client = MagicMock()
+    client.start = AsyncMock()
+    client.stop = AsyncMock(side_effect=TimeoutError("from aiokafka"))
+
+    # Act / Assert
+    with pytest.raises(TimeoutError, match="from aiokafka"):
+        async with managed_kafka_client(client, name="x", stop_timeout=5):
+            pass
+
+
+async def test__managed_kafka_client__stop_fits_in_its_timeout__calls_on_stopped(mock_kafka_client):
+    # Arrange
+    on_stopped = AsyncMock()
+
+    # Act
+    async with managed_kafka_client(mock_kafka_client, name="x", on_stopped=on_stopped, stop_timeout=5):
+        pass
+
+    # Assert
+    on_stopped.assert_awaited_once_with(mock_kafka_client)
+
+
+# ---------------------------------------------------------------------------
 # on_started callback
 # ---------------------------------------------------------------------------
 

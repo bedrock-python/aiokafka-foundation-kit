@@ -27,7 +27,12 @@ class _StartStopClient(Protocol):
 _ClientT = TypeVar("_ClientT", bound=_StartStopClient)
 
 
-async def close_despite_cancellation(close: Coroutine[Any, Any, None], *, name: str) -> None:
+async def close_despite_cancellation(
+    close: Coroutine[Any, Any, None],
+    *,
+    name: str,
+    limit_seconds: float | None = None,
+) -> bool:
     """Await ``close`` and let it finish even when the calling task is cancelled meanwhile.
 
     aiokafka marks a client closed before it flushes, leaves the group and
@@ -39,13 +44,20 @@ async def close_despite_cancellation(close: Coroutine[Any, Any, None], *, name: 
     The cancellation is raised once ``close`` is done, or after
     ``CANCELLED_CLOSE_GRACE_SECONDS``: an idempotent producer with unsent
     messages waits for an unreachable broker without a limit of its own.
+
+    ``limit_seconds`` is the longest to wait for ``close``, cancelled or not.
+    Returns False when it passed and ``close`` was given up, True otherwise.
     """
     closing = asyncio.create_task(close)
+    started = time.monotonic()
     try:
         # Not shield(): since Python 3.14 it reports an error of ``close`` to the event loop as well.
-        await asyncio.wait({closing})
+        await asyncio.wait({closing}, timeout=limit_seconds)
     except asyncio.CancelledError:
-        deadline = time.monotonic() + CANCELLED_CLOSE_GRACE_SECONDS
+        grace = CANCELLED_CLOSE_GRACE_SECONDS
+        if limit_seconds is not None:
+            grace = max(0.0, min(grace, started + limit_seconds - time.monotonic()))
+        deadline = time.monotonic() + grace
         while not closing.done() and (remaining := deadline - time.monotonic()) > 0:
             try:
                 await asyncio.wait({closing}, timeout=remaining)
@@ -57,12 +69,18 @@ async def close_despite_cancellation(close: Coroutine[Any, Any, None], *, name: 
             logger.warning(
                 "Kafka %s did not stop within %.0f seconds of being cancelled; unsent messages are lost",
                 name,
-                CANCELLED_CLOSE_GRACE_SECONDS,
+                grace,
             )
         elif not closing.cancelled() and (error := closing.exception()) is not None:
             logger.error("Error stopping Kafka %s", name, exc_info=error)  # noqa: TRY400
         raise
+
+    if not closing.done():
+        closing.cancel()
+        logger.warning("Kafka %s did not stop within %s seconds; unsent messages may be lost", name, limit_seconds)
+        return False
     closing.result()
+    return True
 
 
 @asynccontextmanager
@@ -72,6 +90,7 @@ async def managed_kafka_client(
     name: str,
     on_started: Callable[[_ClientT], Awaitable[None]] | None = None,
     on_stopped: Callable[[_ClientT], Awaitable[None]] | None = None,
+    stop_timeout: float | None = None,
 ) -> AsyncIterator[_ClientT]:
     """Start ``client``, run ``on_started``, yield it, then stop it.
 
@@ -88,12 +107,20 @@ async def managed_kafka_client(
 
     A cancellation that arrives while ``stop()`` runs is raised once ``stop()``
     has finished, or after 10 seconds if it has not.
+
+    ``stop_timeout`` is the longest ``stop()`` may take, in seconds, also after a
+    failed start or a cancellation. By default there is no limit, and an
+    idempotent producer with unsent messages waits for an unreachable broker
+    until it is back. When the limit passes, a warning is logged, ``on_stopped``
+    is skipped and the context exits without an error. aiokafka cannot repeat an
+    interrupted stop, so tasks and connections of the client may stay until the
+    event loop closes: use it where the process is about to exit.
     """
     try:
         await client.start()
     except BaseException:
         try:
-            await close_despite_cancellation(client.stop(), name=name)
+            await close_despite_cancellation(client.stop(), name=name, limit_seconds=stop_timeout)
         except Exception:
             logger.exception("Error stopping Kafka %s after a failed start", name)
         raise
@@ -105,9 +132,9 @@ async def managed_kafka_client(
         yield client
     finally:
         try:
-            await close_despite_cancellation(client.stop(), name=name)
-            logger.info("Kafka %s stopped", name)
-            if on_stopped is not None:
-                await on_stopped(client)
+            if await close_despite_cancellation(client.stop(), name=name, limit_seconds=stop_timeout):
+                logger.info("Kafka %s stopped", name)
+                if on_stopped is not None:
+                    await on_stopped(client)
         except KafkaError:
             logger.exception("Error stopping Kafka %s", name)

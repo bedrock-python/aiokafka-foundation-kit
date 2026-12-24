@@ -25,6 +25,7 @@ async def consumer_lifecycle(
     on_started: Callable[[AIOKafkaConsumer], Awaitable[None]] | None = None,
     on_stopped: Callable[[AIOKafkaConsumer], Awaitable[None]] | None = None,
     value_deserializer: Callable[[bytes | None], Any] | None = None,
+    stop_timeout: float | None = None,
 ) -> AsyncIterator[AIOKafkaConsumer]:
     """Manage a Kafka consumer's lifecycle as an async context.
 
@@ -41,6 +42,8 @@ async def consumer_lifecycle(
             A record it cannot decode raises out of ``getmany()`` at the same
             offset on every call, so pass ``lambda raw: raw`` and decode in the
             handler when a topic may carry malformed values.
+        stop_timeout: Longest the stop may take, in seconds. ``None`` (default)
+            waits without a limit. See :func:`managed_kafka_client`.
     """
     consumer = create_async_kafka_consumer(
         settings,
@@ -52,5 +55,6 @@ async def consumer_lifecycle(
         name=name,
         on_started=on_started,
         on_stopped=on_stopped,
+        stop_timeout=stop_timeout,
     ) as started:
         yield started
