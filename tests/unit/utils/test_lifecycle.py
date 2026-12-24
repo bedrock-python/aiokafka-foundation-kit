@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from aiokafka.errors import KafkaError
 
+from aiokafka_foundation_kit.utils import lifecycle
 from aiokafka_foundation_kit.utils.lifecycle import managed_kafka_client
 
 # ---------------------------------------------------------------------------
@@ -117,6 +118,103 @@ async def test__managed_kafka_client__start_and_stop_both_raise__start_error_pro
 
     # Assert — the stop error is logged, not raised over the start error
     assert [record.getMessage() for record in caplog.records] == ["Error stopping Kafka x after a failed start"]
+
+
+# ---------------------------------------------------------------------------
+# cancelled again while stop() runs — stop() still finishes
+# ---------------------------------------------------------------------------
+
+
+async def _cancel_until_done(task: asyncio.Task[None]) -> None:
+    while not task.done():
+        task.cancel()
+        await asyncio.sleep(0)
+
+
+@pytest.mark.parametrize("start_hangs", [False, True], ids=["body", "start"])
+async def test__managed_kafka_client__cancelled_repeatedly__stop_finishes_first(start_hangs):
+    # Arrange
+    events: list[str] = []
+
+    class Client:
+        async def start(self) -> None:
+            if start_hangs:
+                await asyncio.Event().wait()
+
+        async def stop(self) -> None:
+            await asyncio.sleep(0.05)
+            events.append("stopped")
+
+    async def use() -> None:
+        async with managed_kafka_client(Client(), name="x"):
+            await asyncio.Event().wait()
+
+    task = asyncio.create_task(use())
+    task.add_done_callback(lambda _: events.append("task done"))
+    await asyncio.sleep(0)
+
+    # Act
+    await _cancel_until_done(task)
+    await asyncio.sleep(0)
+
+    # Assert
+    assert task.cancelled()
+    assert events == ["stopped", "task done"]
+
+
+async def test__managed_kafka_client__cancelled_during_stop_that_hangs__gives_up_after_grace(monkeypatch, caplog):
+    # Arrange — an idempotent producer waits for an unreachable broker without a limit
+    monkeypatch.setattr(lifecycle, "CANCELLED_CLOSE_GRACE_SECONDS", 0.05)
+    client = MagicMock()
+    client.start = AsyncMock()
+    client.stop = AsyncMock(side_effect=asyncio.Event().wait)
+
+    async def use() -> None:
+        async with managed_kafka_client(client, name="x"):
+            pass
+
+    task = asyncio.create_task(use())
+    await asyncio.sleep(0.01)
+
+    # Act
+    with caplog.at_level(logging.WARNING, logger="aiokafka_foundation_kit.utils.lifecycle"):
+        await asyncio.wait_for(_cancel_until_done(task), timeout=5)
+
+    # Assert
+    assert task.cancelled()
+    assert [record.getMessage() for record in caplog.records] == [
+        "Kafka x did not stop within 0 seconds of being cancelled; unsent messages are lost"
+    ]
+
+
+async def test__managed_kafka_client__cancelled_during_stop_that_fails__logs_the_stop_error(caplog):
+    # Arrange
+    stopping = asyncio.Event()
+
+    async def fail_to_stop() -> None:
+        stopping.set()
+        await asyncio.sleep(0.01)
+        raise KafkaError("stop failed")
+
+    client = MagicMock()
+    client.start = AsyncMock()
+    client.stop = AsyncMock(side_effect=fail_to_stop)
+
+    async def use() -> None:
+        async with managed_kafka_client(client, name="x"):
+            pass
+
+    task = asyncio.create_task(use())
+    await stopping.wait()
+
+    # Act
+    task.cancel()
+    with caplog.at_level(logging.ERROR, logger="aiokafka_foundation_kit.utils.lifecycle"):
+        await asyncio.wait({task})
+
+    # Assert
+    assert task.cancelled()
+    assert [record.getMessage() for record in caplog.records] == ["Error stopping Kafka x"]
 
 
 # ---------------------------------------------------------------------------

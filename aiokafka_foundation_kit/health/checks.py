@@ -7,6 +7,7 @@ from aiokafka.errors import KafkaError
 
 from aiokafka_foundation_kit.config.kafka import KafkaSettingsProtocol
 from aiokafka_foundation_kit.utils.config import build_kafka_common_config
+from aiokafka_foundation_kit.utils.lifecycle import close_despite_cancellation
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ async def check_kafka_health_async(settings: KafkaSettingsProtocol, timeout_seco
         try:
             await producer.start()
         finally:
-            await producer.stop()
+            await close_despite_cancellation(producer.stop(), name="health check producer")
     except (TimeoutError, KafkaError, OSError):
         logger.exception("Kafka health check failed")
         return False

@@ -298,6 +298,12 @@ async with managed_kafka_client(producer, name="producer") as p:
 whether `on_started` raises or not. A `KafkaError` from `stop()` is caught and logged, which
 keeps it from masking the body's own exception; any other error from `stop()` propagates.
 
+A cancellation that arrives while `stop()` runs, such as an anyio cancel scope repeating it on
+every loop iteration, does not interrupt the stop: buffered messages are sent, the
+consumer leaves its group, and then the `CancelledError` is raised. The wait is limited to 10
+seconds, because an idempotent producer with unsent messages waits for an unreachable broker
+without a limit. After that a `WARNING` says that the unsent messages are lost.
+
 A `start()` that raises or is cancelled is followed by `stop()` too. aiokafka connects to
 the cluster before it can fail — a consumer bootstraps, then waits for its topics and its
 group — so a half-started client holds open connections and a metadata task. The start

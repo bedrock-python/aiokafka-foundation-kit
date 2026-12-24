@@ -11,6 +11,7 @@ from aiokafka.protocol.api import Response
 from aiokafka_foundation_kit.config.kafka import KafkaSettingsProtocol
 from aiokafka_foundation_kit.config.topic import TopicConfigProtocol
 from aiokafka_foundation_kit.utils.config import build_kafka_common_config
+from aiokafka_foundation_kit.utils.lifecycle import close_despite_cancellation
 
 logger = logging.getLogger(__name__)
 
@@ -206,4 +207,4 @@ async def ensure_topics_async(
             except TopicAlreadyExistsError:
                 await _report_differences(admin_client, topic)
     finally:
-        await admin_client.close()
+        await close_despite_cancellation(admin_client.close(), name="admin client")
