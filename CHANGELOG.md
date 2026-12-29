@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/bedrock-python/aiokafka-foundation-kit/compare/aiokafka-foundation-kit-v0.3.1...aiokafka-foundation-kit-v0.4.0) (2026-12-29)
+
+
+### Features
+
+* support Python 3.15 ([#94](https://github.com/bedrock-python/aiokafka-foundation-kit/issues/94)) ([3a48847](https://github.com/bedrock-python/aiokafka-foundation-kit/commit/3a488478251d927d47c197564c9e84cda4b94d18))
+
 ## [0.3.1](https://github.com/bedrock-python/aiokafka-foundation-kit/compare/aiokafka-foundation-kit-v0.3.0...aiokafka-foundation-kit-v0.3.1) (2026-12-24)
 
 
