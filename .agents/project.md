@@ -14,7 +14,7 @@
 | Install dependencies | `uv sync --group dev --all-extras` (`make install`). Without `--all-extras`, pytest fails at collection: `tests/unit/contrib/` and `tests/integration/` import Pydantic and Dishka. |
 | Format | `make fmt`: `uv run ruff format .`, then `uv run ruff check --fix .` |
 | Lint and type-check | `make check`: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy aiokafka_foundation_kit` |
-| Test | `make test-unit` (`uv run pytest -m unit`), no Docker needed. `make test-integration` (`uv run pytest -m integration`) needs Docker, and so does `make test`, which runs both with the 90% coverage gate. CI runs `uv run pytest -m unit --cov=aiokafka_foundation_kit --cov-report=xml --cov-fail-under=90` on Python 3.11, 3.12, 3.13 and 3.14, and `uv run pytest -m integration` once. |
+| Test | `make test-unit` (`uv run pytest -m unit`), no Docker needed. `make test-integration` (`uv run pytest -m integration`) needs Docker, and so does `make test`, which runs both with the 90% coverage gate. CI runs `uv run pytest -m unit --cov=aiokafka_foundation_kit --cov-report=xml --cov-fail-under=90` on Python 3.11, 3.12, 3.13, 3.14 and 3.15, and `uv run pytest -m integration` once. |
 | Run locally | A library: nothing to run. The docs: `make docs-serve`. |
 | Stop the local run | Ctrl+C in the terminal of `make docs-serve`. |
 
